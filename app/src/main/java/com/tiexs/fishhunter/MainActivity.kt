@@ -67,6 +67,20 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(subtitle)
         root.addView(status)
+
+        val detectorStatus = TextView(this).apply {
+            text = "STATUS FITUR\\n" +
+                "• Screen capture: siap diuji\\n" +
+                "• Deteksi ikan: model YOLO belum terpasang\\n" +
+                "• AUTO / MANUAL: logika dasar tersedia, kontrol langsung belum terhubung\\n\\n" +
+                "TIEX belum menandai atau memilih ikan secara langsung. Jangan anggap FPS sebagai bukti deteksi."
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(Color.rgb(15, 43, 70))
+        }
+        root.addView(detectorStatus)
+
         root.addView(actionButton("AKTIFKAN PENGAMATAN LAYAR") { beginCaptureSetup() })
         root.addView(actionButton("HENTIKAN PENGAMATAN") {
             stopService(Intent(this, ScreenCaptureService::class.java))
