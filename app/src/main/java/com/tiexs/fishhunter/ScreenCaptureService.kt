@@ -46,11 +46,17 @@ class ScreenCaptureService : Service() {
     private var captureHandler: Handler? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var capturedFrameCount = 0
+    @Volatile private var framesInLastSecond = 0
+    @Volatile private var captureFps = 0
 
     private val frameTicker = object : Runnable {
         override fun run() {
             if (!isRunning) return
-            bubbleLabel?.text = "T\n" + capturedFrameCount
+            captureFps = framesInLastSecond
+            framesInLastSecond = 0
+            bubbleLabel?.text = "OBS\n" + captureFps + " FPS"
+            bubbleLabel?.contentDescription =
+                "TIEX pengamatan layar. Laju masuk $captureFps frame per detik. Total $capturedFrameCount frame. Deteksi ikan belum aktif."
             mainHandler.postDelayed(this, 1000L)
         }
     }
@@ -108,8 +114,9 @@ class ScreenCaptureService : Service() {
                 val frame = reader.acquireLatestImage()
                 if (frame != null) {
                     try {
-                        // Intake verification only; no fish detection without a trained model.
+                        // Capture-health telemetry only; this is not fish detection.
                         capturedFrameCount += 1
+                        framesInLastSecond += 1
                     } finally {
                         frame.close()
                     }
@@ -140,12 +147,12 @@ class ScreenCaptureService : Service() {
             elevation = 12f
         }
         val label = TextView(this).apply {
-            text = "T\n0"
+            text = "OBS\n0 FPS"
             textSize = 17f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            contentDescription = "TIEX Fish Hunter aktif. Ketuk untuk berhenti."
+            contentDescription = "TIEX pengamatan layar aktif. Deteksi ikan belum aktif. Ketuk untuk berhenti."
         }
         bubbleLabel = label
         bubble.addView(label, FrameLayout.LayoutParams(
