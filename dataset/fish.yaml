@@ -1,4 +1,4 @@
-path: ../TIEX_Fish_Review_Dataset
+path: annotated
 train: images/train
 val: images/val
 test: images/test
