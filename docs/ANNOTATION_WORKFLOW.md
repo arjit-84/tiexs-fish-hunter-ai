@@ -18,8 +18,10 @@ Use CVAT or Label Studio and export YOLO detection labels. Keep the exact five c
 - 0 `small_fish`
 - 1 `medium_fish`
 - 2 `large_fish`
-- 3 `boss`
+- 3 `boss` (includes BOMB FISH)
 - 4 `projectile_effect`
+
+BOMB FISH must be annotated as class 3 `boss`. Do not add a sixth class for it.
 
 Split by recording session into `train`, `val`, and optionally `test`. Do not split neighboring frames from the same short clip across train and validation. Skip ambiguous objects. Empty label files are valid for frames with no target objects.
 
