@@ -57,7 +57,7 @@ object TargetEconomy {
 
         val spend = shots * shotCost
         val remaining = reward - spend
-        val status = if (remaining <= reward * 0.25) {
+        val status = if (remaining <= shotCost) {
             TargetEconomyStatus.COST_RISING
         } else {
             TargetEconomyStatus.REWARD_ABOVE_OBSERVED_SPEND
