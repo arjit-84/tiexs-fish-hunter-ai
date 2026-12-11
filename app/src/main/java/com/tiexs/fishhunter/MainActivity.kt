@@ -10,10 +10,16 @@ import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color
 import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
+import android.content.Context.INPUT_METHOD_SERVICE
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Locale
 
 class MainActivity : Activity() {
     companion object {
@@ -22,6 +28,10 @@ class MainActivity : Activity() {
     }
 
     private lateinit var status: TextView
+    private lateinit var rewardInput: EditText
+    private lateinit var shotCostInput: EditText
+    private lateinit var shotsInput: EditText
+    private lateinit var economyOutput: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,7 +41,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 28)
+            setPadding(28, 30, 28, 28)
             setBackgroundColor(Color.rgb(6, 21, 43))
         }
         val title = TextView(this).apply {
@@ -62,15 +72,62 @@ class MainActivity : Activity() {
             stopService(Intent(this, ScreenCaptureService::class.java))
             status.text = "Status: dihentikan"
         })
-        val note = TextView(this).apply {
-            text = "\nMode manual/otomatis dan deteksi ikan menyusul setelah pipeline visual diuji. Gunakan hanya di game DEMO dan patuhi aturan game."
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
+
+        val sectionTitle = TextView(this).apply {
+            text = "HITUNG BIAYA TARGET"
+            textSize = 18f
+            setTextColor(Color.rgb(67, 232, 255))
             gravity = Gravity.CENTER
-            setPadding(0, 22, 0, 0)
+            setPadding(0, 20, 0, 8)
         }
+        root.addView(sectionTitle)
+        root.addView(infoText("Masukkan angka yang terlihat di game DEMO. Untuk sekarang pengisian masih manual; pembacaan otomatis belum tersambung."))
+        rewardInput = numberInput("Nilai hadiah target (koin)")
+        shotCostInput = numberInput("Biaya satu tembakan (koin)")
+        shotsInput = numberInput("Jumlah tembakan ke target")
+        root.addView(rewardInput)
+        root.addView(shotCostInput)
+        root.addView(shotsInput)
+        root.addView(actionButton("HITUNG BIAYA TEMBAKAN") { calculateEconomy() })
+        economyOutput = TextView(this).apply {
+            text = "Biaya per tembakan: —\nTotal biaya tembakan: —\nNilai hadiah: —\nSisa selisih: —"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(14, 16, 14, 16)
+            setBackgroundColor(Color.rgb(15, 43, 70))
+        }
+        root.addView(economyOutput)
+        val note = infoText("Perhitungan ini hanya membandingkan hadiah yang terlihat dengan biaya tembakan teramati. Bukan prediksi peluang tangkap atau jaminan untung.")
+        note.setPadding(0, 16, 0, 0)
         root.addView(note)
-        setContentView(root)
+
+        val scroll = ScrollView(this).apply { addView(root) }
+        setContentView(scroll)
+    }
+
+    private fun infoText(value: String) = TextView(this).apply {
+        text = value
+        textSize = 12f
+        setTextColor(Color.LTGRAY)
+        gravity = Gravity.CENTER
+        setPadding(0, 6, 0, 10)
+    }
+
+    private fun numberInput(hintText: String) = EditText(this).apply {
+        hint = hintText
+        setHintTextColor(Color.rgb(160, 180, 195))
+        setTextColor(Color.WHITE)
+        textSize = 14f
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        setSingleLine(true)
+        setPadding(14, 10, 14, 10)
+        setBackgroundColor(Color.rgb(24, 55, 82))
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        params.bottomMargin = 8
+        layoutParams = params
     }
 
     private fun actionButton(label: String, action: () -> Unit): Button =
@@ -85,6 +142,32 @@ class MainActivity : Activity() {
             params.bottomMargin = 12
             layoutParams = params
         }
+
+    private fun calculateEconomy() {
+        val reward = rewardInput.text.toString().toDoubleOrNull()
+        val shotCost = shotCostInput.text.toString().toDoubleOrNull()
+        val shots = shotsInput.text.toString().toIntOrNull()
+        val result = TargetEconomy.evaluate(
+            TargetEconomyInput(reward, shotCost, shots, attributionCertain = true)
+        )
+        val fmt = { value: Double -> String.format(Locale.US, "%,.2f", value) }
+        economyOutput.text = buildString {
+            append("Status: ").append(when (result.status) {
+                TargetEconomyStatus.VALUE_UNKNOWN -> "DATA BELUM LENGKAP"
+                TargetEconomyStatus.INSUFFICIENT_EVIDENCE -> "BUKTI BELUM CUKUP"
+                TargetEconomyStatus.COST_RISING -> "BIAYA MENDEKATI BATAS"
+                TargetEconomyStatus.REWARD_ABOVE_OBSERVED_SPEND -> "HADIAH DI ATAS BIAYA TERAMATI"
+            }).append("\n\n")
+            append("Biaya per tembakan: ").append(shotCost?.let { fmt(it) } ?: "Belum diketahui").append(" koin\n")
+            append("Total biaya tembakan: ").append(result.observedSpendCoins?.let { fmt(it) } ?: "Belum diketahui").append(" koin\n")
+            append("Nilai hadiah: ").append(reward?.let { fmt(it) } ?: "Belum diketahui").append(" koin\n")
+            append("Batas impas: ").append(result.breakEvenShotBudget?.let { fmt(it) } ?: "—").append(" tembakan\n")
+            append("Sisa selisih: ").append(result.remainingBudgetCoins?.let { fmt(it) } ?: "Belum diketahui").append(" koin\n\n")
+            append(result.note)
+        }
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(shotsInput.windowToken, 0)
+    }
 
     private fun beginCaptureSetup() {
         if (!Settings.canDrawOverlays(this)) {
