@@ -1,0 +1,11 @@
+path: ../TIEX_Fish_Review_Dataset
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: small_fish
+  1: medium_fish
+  2: large_fish
+  3: boss
+  4: projectile_effect
