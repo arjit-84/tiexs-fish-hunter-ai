@@ -50,7 +50,7 @@ class ScreenCaptureService : Service() {
     private val frameTicker = object : Runnable {
         override fun run() {
             if (!isRunning) return
-            bubbleLabel?.text = "T\\n" + capturedFrameCount
+            bubbleLabel?.text = "T\n" + capturedFrameCount
             mainHandler.postDelayed(this, 1000L)
         }
     }
@@ -140,7 +140,7 @@ class ScreenCaptureService : Service() {
             elevation = 12f
         }
         val label = TextView(this).apply {
-            text = "T\\n0"
+            text = "T\n0"
             textSize = 17f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
