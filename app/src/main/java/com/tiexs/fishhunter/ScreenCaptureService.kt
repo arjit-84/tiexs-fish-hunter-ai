@@ -15,6 +15,9 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -38,6 +41,19 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var overlay: View? = null
     private var windowManager: WindowManager? = null
+    private var bubbleLabel: TextView? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var capturedFrameCount = 0
+
+    private val frameTicker = object : Runnable {
+        override fun run() {
+            if (!isRunning) return
+            bubbleLabel?.text = "T\\n" + capturedFrameCount
+            mainHandler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -68,6 +84,7 @@ class ScreenCaptureService : Service() {
             startDisplayCapture()
             showFloatingBubble()
             isRunning = true
+            mainHandler.post(frameTicker)
         } catch (e: Exception) {
             Toast.makeText(this, "Pengamatan gagal dimulai: ${e.message}", Toast.LENGTH_LONG).show()
             stopSelf()
@@ -84,7 +101,21 @@ class ScreenCaptureService : Service() {
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
         val density = metrics.densityDpi
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        captureThread = HandlerThread("TIEX-FrameReader").also { it.start() }
+        captureHandler = Handler(captureThread!!.looper)
+        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3).apply {
+            setOnImageAvailableListener({ reader ->
+                val frame = reader.acquireLatestImage()
+                if (frame != null) {
+                    try {
+                        // Intake verification only; no fish detection without a trained model.
+                        capturedFrameCount += 1
+                    } finally {
+                        frame.close()
+                    }
+                }
+            }, captureHandler)
+        }
         virtualDisplay = projection?.createVirtualDisplay(
             "TIEX-Fish-Hunter-Capture",
             width,
@@ -93,7 +124,7 @@ class ScreenCaptureService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface,
             null,
-            null
+            captureHandler
         )
     }
 
@@ -109,13 +140,14 @@ class ScreenCaptureService : Service() {
             elevation = 12f
         }
         val label = TextView(this).apply {
-            text = "T"
-            textSize = 25f
+            text = "T\\n0"
+            textSize = 17f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             contentDescription = "TIEX Fish Hunter aktif. Ketuk untuk berhenti."
         }
+        bubbleLabel = label
         bubble.addView(label, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -193,12 +225,18 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        mainHandler.removeCallbacks(frameTicker)
         try { overlay?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
         overlay = null
+        bubbleLabel = null
         virtualDisplay?.release()
         virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
+        captureThread?.quitSafely()
+        captureThread = null
+        captureHandler = null
         projection?.stop()
         projection = null
         stopForeground(STOP_FOREGROUND_REMOVE)
