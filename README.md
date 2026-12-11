@@ -3,7 +3,7 @@
 Android companion app for observing a fish-shooting game in DEMO mode.
 
 ## Current status
-This is an early Android starter. The current detector is not a trained YOLO model yet. Dataset frames are unlabelled and must be annotated before training/evaluation. No catch probability or server/game-state access is claimed.
+The Android app includes screen-capture telemetry, a manual target-economy calculator, and an offline Fish Lab simulator with manual and simulated-auto modes. The simulator is isolated from real games and does not send touch events. This is still an early Android starter. The current detector is not a trained YOLO model yet. Dataset frames are unlabelled and must be annotated before training/evaluation. No catch probability or server/game-state access is claimed.
 
 ## Planned pipeline
 - YOLO11n object detection: small fish, medium fish, large fish, boss, non-target.

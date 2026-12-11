@@ -72,6 +72,9 @@ class MainActivity : Activity() {
             stopService(Intent(this, ScreenCaptureService::class.java))
             status.text = "Status: dihentikan"
         })
+        root.addView(actionButton("BUKA DEMO LATIHAN FISH LAB") {
+            startActivity(Intent(this, DemoActivity::class.java))
+        })
 
         val sectionTitle = TextView(this).apply {
             text = "HITUNG BIAYA TARGET"
