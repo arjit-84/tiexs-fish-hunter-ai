@@ -42,6 +42,8 @@ class ScreenCaptureService : Service() {
     private var overlay: View? = null
     private var windowManager: WindowManager? = null
     private var bubbleLabel: TextView? = null
+    private var bubbleExpanded = false
+    private var selectedTargetMode = "MANUAL"
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -54,9 +56,10 @@ class ScreenCaptureService : Service() {
             if (!isRunning) return
             captureFps = framesInLastSecond
             framesInLastSecond = 0
-            bubbleLabel?.text = "OBS\n" + captureFps + " FPS"
-            bubbleLabel?.contentDescription =
-                "TIEX pengamatan layar. Laju masuk $captureFps frame per detik. Total $capturedFrameCount frame. Deteksi ikan belum aktif."
+            if (!bubbleExpanded) {
+                bubbleLabel?.text = selectedTargetMode + "\n" + captureFps + " FPS"
+                bubbleLabel?.contentDescription = "TIEX mode $selectedTargetMode. Pengamatan $captureFps FPS. Deteksi ikan belum aktif."
+            }
             mainHandler.postDelayed(this, 1000L)
         }
     }
@@ -137,74 +140,137 @@ class ScreenCaptureService : Service() {
 
     private fun showFloatingBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
+        val density = resources.displayMetrics.density
+        val small = (64 * density).toInt()
+        val large = (188 * density).toInt()
         val bubble = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xEE102C50.toInt())
-                setStroke(3, 0xFF43E8FF.toInt())
+                setStroke((3 * density).toInt(), 0xFF43E8FF.toInt())
             }
             elevation = 12f
         }
-        val label = TextView(this).apply {
-            text = "OBS\n0 FPS"
-            textSize = 17f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            contentDescription = "TIEX pengamatan layar aktif. Deteksi ikan belum aktif. Ketuk untuk berhenti."
-        }
-        bubbleLabel = label
-        bubble.addView(label, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-
-        val size = (64 * resources.displayMetrics.density).toInt()
         val params = WindowManager.LayoutParams(
-            size,
-            size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 18
-            y = 210
+            small, small, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 210 }
+
+        fun collapse() {
+            bubbleExpanded = false
+            bubble.removeAllViews()
+            val label = TextView(this).apply {
+                text = selectedTargetMode + "\\n" + captureFps + " FPS"
+                textSize = 12f
+                setTextColor(0xFFFFFFFF.toInt())
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                contentDescription = "TIEX $selectedTargetMode. Ketuk untuk membuka pilihan mode."
+            }
+            bubbleLabel = label
+            bubble.addView(label, FrameLayout.LayoutParams(-1, -1))
+            params.width = small
+            params.height = small
+            try { windowManager?.updateViewLayout(bubble, params) } catch (_: Exception) {}
         }
 
-        var startX = 0
-        var startY = 0
-        var touchX = 0f
-        var touchY = 0f
-        var moved = false
+        fun action(label: String, color: Int, onChoose: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt())
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 18 * density
+                    setColor(color)
+                    setStroke((1 * density).toInt(), 0xFF8BDCF0.toInt())
+                }
+                isClickable = true
+                isFocusable = true
+                setPadding(8, 7, 8, 7)
+                setOnClickListener { onChoose() }
+            }
+
+        fun choose(mode: String) {
+            selectedTargetMode = mode
+            Toast.makeText(
+                this,
+                if (mode == "AUTO") "AUTO TARGET dipilih; deteksi ikan belum aktif." else "MANUAL dipilih; panduan visual belum aktif.",
+                Toast.LENGTH_SHORT
+            ).show()
+            collapse()
+        }
+
+        fun expand() {
+            bubbleExpanded = true
+            bubbleLabel = null
+            bubble.removeAllViews()
+            val menu = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding((20 * density).toInt(), (25 * density).toInt(), (20 * density).toInt(), (20 * density).toInt())
+            }
+            val title = TextView(this).apply {
+                text = "TIEX\\nPILIH MODE"
+                textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt())
+                gravity = Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            menu.addView(title, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            menu.addView(action("AUTO TARGET", 0xFF176B50.toInt()) { choose("AUTO") },
+                android.widget.LinearLayout.LayoutParams(-1, (42 * density).toInt()).apply { bottomMargin = (7 * density).toInt() })
+            menu.addView(action("MANUAL", 0xFF24558A.toInt()) { choose("MANUAL") },
+                android.widget.LinearLayout.LayoutParams(-1, (42 * density).toInt()))
+            val note = TextView(this).apply {
+                text = "Deteksi menunggu YOLO"
+                textSize = 9f
+                setTextColor(0xFFB9D8E8.toInt())
+                gravity = Gravity.CENTER
+            }
+            menu.addView(note, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            bubble.addView(menu, FrameLayout.LayoutParams(-1, -1))
+            params.width = large
+            params.height = large
+            try { windowManager?.updateViewLayout(bubble, params) } catch (_: Exception) {}
+        }
+
+        collapse()
+        var originX = 0
+        var originY = 0
+        var downX = 0f
+        var downY = 0f
+        var dragged = false
         bubble.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
-                    moved = false
+                    originX = params.x
+                    originY = params.y
+                    downX = event.rawX
+                    downY = event.rawY
+                    dragged = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - touchX
-                    val dy = event.rawY - touchY
-                    if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) moved = true
-                    params.x = startX + dx.toInt()
-                    params.y = startY + dy.toInt()
-                    windowManager?.updateViewLayout(bubble, params)
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) dragged = true
+                    params.x = originX + dx.toInt()
+                    params.y = originY + dy.toInt()
+                    try { windowManager?.updateViewLayout(bubble, params) } catch (_: Exception) {}
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) stopSelf()
+                    if (!dragged) {
+                        if (bubbleExpanded) collapse() else expand()
+                    }
                     true
                 }
                 else -> true
             }
         }
-
         try {
             windowManager?.addView(bubble, params)
             overlay = bubble
