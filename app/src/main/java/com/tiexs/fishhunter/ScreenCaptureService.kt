@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -14,12 +15,11 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
-import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 
@@ -66,7 +66,7 @@ class ScreenCaptureService : Service() {
                 }
             }, null)
             startDisplayCapture()
-            showFloatingPanel()
+            showFloatingBubble()
             isRunning = true
         } catch (e: Exception) {
             Toast.makeText(this, "Pengamatan gagal dimulai: ${e.message}", Toast.LENGTH_LONG).show()
@@ -76,7 +76,7 @@ class ScreenCaptureService : Service() {
     }
 
     private fun startDisplayCapture() {
-        val metrics = DisplayMetrics()
+        val metrics = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
         val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
         @Suppress("DEPRECATION")
@@ -97,68 +97,80 @@ class ScreenCaptureService : Service() {
         )
     }
 
-    private fun showFloatingPanel() {
+    private fun showFloatingBubble() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(16, 10, 16, 10)
-            setBackgroundColor(0xE6223550.toInt())
+
+        val bubble = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xEE102C50.toInt())
+                setStroke(3, 0xFF43E8FF.toInt())
+            }
+            elevation = 12f
         }
         val label = TextView(this).apply {
-            text = "TIEX • CAPTURE ON"
-            textSize = 12f
+            text = "T"
+            textSize = 25f
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 0, 14, 0)
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            contentDescription = "TIEX Fish Hunter aktif. Ketuk untuk berhenti."
         }
-        val stop = TextView(this).apply {
-            text = " STOP "
-            textSize = 12f
-            setTextColor(0xFFFFD18A.toInt())
-            setOnClickListener { stopSelf() }
-        }
-        panel.addView(label)
-        panel.addView(stop)
-        val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        bubble.addView(label, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
+        val size = (64 * resources.displayMetrics.density).toInt()
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 180
+            x = 18
+            y = 210
         }
 
         var startX = 0
         var startY = 0
         var touchX = 0f
         var touchY = 0f
-        panel.setOnTouchListener { _, event ->
+        var moved = false
+        bubble.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = params.x
                     startY = params.y
                     touchX = event.rawX
                     touchY = event.rawY
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (event.rawX - touchX).toInt()
-                    params.y = startY + (event.rawY - touchY).toInt()
-                    windowManager?.updateViewLayout(panel, params)
+                    val dx = event.rawX - touchX
+                    val dy = event.rawY - touchY
+                    if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) moved = true
+                    params.x = startX + dx.toInt()
+                    params.y = startY + dy.toInt()
+                    windowManager?.updateViewLayout(bubble, params)
                     true
                 }
-                else -> false
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) stopSelf()
+                    true
+                }
+                else -> true
             }
         }
+
         try {
-            windowManager?.addView(panel, params)
-            overlay = panel
+            windowManager?.addView(bubble, params)
+            overlay = bubble
         } catch (_: Exception) {
-            Toast.makeText(this, "Panel mengambang tidak dapat ditampilkan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Balon mengambang tidak dapat ditampilkan.", Toast.LENGTH_LONG).show()
         }
     }
 
