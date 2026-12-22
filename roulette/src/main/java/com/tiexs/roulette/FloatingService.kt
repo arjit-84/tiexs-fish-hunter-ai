@@ -73,6 +73,7 @@ class FloatingService : Service() {
 
     // Kelompok buntut sesuai pola pengamatan pengguna.
     private val tailGroups = listOf(
+        listOf(1, 6, 11, 16, 21, 26, 31),
         listOf(2, 7, 12, 22, 27, 32),
         listOf(3, 8, 13, 18, 23, 28),
         listOf(4, 9, 14, 19, 24, 29),
@@ -173,13 +174,14 @@ class FloatingService : Service() {
             stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
                 "MODEL 1 — FREKUENSI + POSISI RODA (40 terakhir):\n$prediction\n\n" +
                 "MODEL 2 — BUNTUT / KELOMPOK POLA (40 terakhir):\n$tail\n" +
-                "Kelompok A: 2, 7, 12, 22, 27, 32\n" +
-                "Kelompok B: 3, 8, 13, 18, 23, 28\n" +
+                "Kelompok 1: 1, 6, 11, 16, 21, 26, 31\n" +
+                "Kelompok 2: 2, 7, 12, 22, 27, 32\n" +
+                "Kelompok 3: 3, 8, 13, 18, 23, 28\n" +
                 "Kelompok 4: 4, 9, 14, 19, 24, 29\n" +
                 "Kelompok 5: 5, 10, 15, 20, 25, 30\n\n" +
                 "UJI RIWAYAT — frekuensi/roda: 40=${backtest(h, 40)} | 100=${backtest(h, 100)} | 300=${backtest(h, 300)}\n" +
                 "UJI RIWAYAT — buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n\n" +
-                "Model buntut memakai dua kelompok yang Mama berikan dan mengutamakan kelompok dengan kemunculan terbanyak pada histori. " +
+                "Model buntut memakai lima kelompok pola dan mengutamakan kelompok dengan kemunculan terbanyak pada histori. " +
                 "Asumsi roda single-zero Eropa untuk model posisi roda. Roulette tetap acak; hasil historis bukan peluang pasti atau jaminan akurasi."
         }
         add.setOnClickListener {
