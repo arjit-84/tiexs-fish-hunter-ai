@@ -105,34 +105,54 @@ class FloatingService : Service() {
         val rate = hits * 100.0 / attempts
         return "$hits/$attempts (" + String.format(java.util.Locale.US, "%.1f", rate) + "%)"
     }
-    // Combines direct frequency with nearby pockets on the physical wheel.
-    private fun candidates(data: List<Int>, window: Int): List<Int> {
+    // Model 1: frequency with recency weighting.
+    private fun frequencyCandidates(data: List<Int>, window: Int): List<Int> {
+        val sample = data.takeLast(window)
+        return (0..36).sortedWith(
+            compareByDescending<Int> { n ->
+                sample.withIndex().filter { it.value == n }.sumOf { 0.75 + 0.25 * (it.index + 1).toDouble() / sample.size.coerceAtLeast(1) }
+            }.thenByDescending { n -> sample.indexOfLast { it == n } }.thenBy { it }
+        ).take(8)
+    }
+
+    // Model 2: physical proximity on a European single-zero wheel.
+    private fun wheelCandidates(data: List<Int>, window: Int): List<Int> {
         val sample = data.takeLast(window)
         val scores = (0..36).associateWith { 0.0 }.toMutableMap()
-        val lastSeen = (0..36).associateWith { n -> sample.indexOfLast { it == n } }
-
         sample.forEachIndexed { index, result ->
-            val recencyWeight = 0.75 + 0.25 * (index + 1).toDouble() / sample.size.coerceAtLeast(1)
+            val recency = 0.75 + 0.25 * (index + 1).toDouble() / sample.size.coerceAtLeast(1)
             for (candidate in 0..36) {
-                val distance = wheelDistance(result, candidate)
-                val wheelWeight = when (distance) {
+                val weight = when (wheelDistance(result, candidate)) {
                     0 -> 2.0
                     1 -> 1.25
                     2 -> 0.65
                     3 -> 0.25
                     else -> 0.0
                 }
-                if (wheelWeight > 0.0) {
-                    scores[candidate] = (scores[candidate] ?: 0.0) + wheelWeight * recencyWeight
-                }
+                scores[candidate] = (scores[candidate] ?: 0.0) + weight * recency
             }
         }
-
         return (0..36).sortedWith(
             compareByDescending<Int> { scores[it] ?: 0.0 }
-                .thenByDescending { lastSeen[it] ?: -1 }
+                .thenByDescending { sample.indexOfLast { n -> n == it } }
                 .thenBy { it }
-        ).take(5)
+        ).take(8)
+    }
+
+    // Model 3: tail-group heuristic already defined above.
+    private fun combinedCandidates(data: List<Int>, window: Int): List<Int> {
+        val models = listOf(frequencyCandidates(data, window), wheelCandidates(data, window), tailCandidates(data, window))
+        val points = (0..36).associateWith { 0 }.toMutableMap()
+        models.forEach { ranking ->
+            ranking.forEachIndexed { index, number ->
+                points[number] = (points[number] ?: 0) + (ranking.size - index)
+            }
+        }
+        return (0..36).sortedWith(
+            compareByDescending<Int> { points[it] ?: 0 }
+                .thenByDescending { data.takeLast(window).indexOfLast { n -> n == it } }
+                .thenBy { it }
+        )
     }
 
     private fun backtest(data: List<Int>, window: Int): String {
@@ -155,7 +175,7 @@ class FloatingService : Service() {
             setBackgroundColor(0xff202124.toInt())
         }
         val title = TextView(this).apply {
-            text = "ROULETTE LIVE • 3 MODEL ANALISIS"
+            text = "ARJ • ANALISIS 3 MODEL"
             textSize = 16f; setTextColor(0xffffffff.toInt())
         }
         val input = EditText(this).apply {
@@ -163,21 +183,50 @@ class FloatingService : Service() {
         }
         val status = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=13f }
         val add = Button(this).apply { text = "SIMPAN ANGKA" }
-        val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=13f }
+        val balls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 16, 0, 16) }
+        val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=12f }
         val close = Button(this).apply { text = "TUTUP PANEL" }
-        box.addView(title); box.addView(input); box.addView(add); box.addView(status); box.addView(stats); box.addView(close)
+        box.addView(title); box.addView(input); box.addView(add); box.addView(status); box.addView(balls); box.addView(stats); box.addView(close)
 
         fun refresh() {
             val h = history()
-            val prediction = if (h.size >= 10) candidates(h, 40).joinToString("  •  ") else "Masukkan minimal 10 hasil"
-            val tail = if (h.size >= 10) tailCandidates(h, 40).joinToString("  •  ").ifBlank { "Belum ada kelompok buntut yang aktif" } else "Masukkan minimal 10 hasil"
+            balls.removeAllViews()
+            if (h.size >= 10) {
+                combinedCandidates(h, 40).take(3).forEach { number ->
+                    val ball = TextView(this).apply {
+                        text = number.toString()
+                        textSize = 22f
+                        gravity = Gravity.CENTER
+                        setTextColor(0xffffffff.toInt())
+                        val bg = android.graphics.drawable.GradientDrawable()
+                        bg.shape = android.graphics.drawable.GradientDrawable.OVAL
+                        bg.setColor(if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
+                        bg.setStroke(3, 0xffffd45c.toInt())
+                        background = bg
+                        val size = (resources.displayMetrics.density * 66).toInt()
+                        layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                            setMargins(8, 0, 8, 0)
+                        }
+                    }
+                    balls.addView(ball)
+                }
+            } else {
+                balls.addView(TextView(this).apply {
+                    text = "Masukkan minimal 10 hasil untuk melihat 3 kandidat"
+                    setTextColor(0xffffd45c.toInt())
+                })
+            }
+            val freq = if (h.size >= 10) frequencyCandidates(h, 40).take(5).joinToString(" • ") else "-"
+            val wheelTop = if (h.size >= 10) wheelCandidates(h, 40).take(5).joinToString(" • ") else "-"
+            val tail = if (h.size >= 10) tailCandidates(h, 40).take(5).joinToString(" • ").ifBlank { "Belum ada kelompok aktif" } else "-"
+            val combined = if (h.size >= 10) combinedCandidates(h, 40).take(3).joinToString(" • ") else "-"
             stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
-                "MODEL 1 — FREKUENSI + POSISI RODA (40 terakhir):\n$prediction\n\n" +
-                "MODEL 2 — PREDIKSI BUNTUT (semua angka kandidat, 40 terakhir):\n$tail\n\n" +
-                "UJI RIWAYAT — frekuensi/roda: 40=${backtest(h, 40)} | 100=${backtest(h, 100)} | 300=${backtest(h, 300)}\n" +
-                "UJI RIWAYAT — buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n\n" +
-                "Model buntut memakai lima kelompok pola dan mengutamakan kelompok dengan kemunculan terbanyak pada histori. " +
-                "Asumsi roda single-zero Eropa untuk model posisi roda. Roulette tetap acak; hasil historis bukan peluang pasti atau jaminan akurasi."
+                "GABUNGAN 3 MODEL — 3 KANDIDAT: $combined\n\n" +
+                "MODEL 1 — FREKUENSI (5 teratas): $freq\n" +
+                "MODEL 2 — POSISI RODA (5 teratas): $wheelTop\n" +
+                "MODEL 3 — BUNTUT (5 teratas): $tail\n\n" +
+                "UJI RIWAYAT buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n" +
+                "Roulette tetap acak; pola historis bukan jaminan hasil berikutnya."
         }
         add.setOnClickListener {
             val n = input.text.toString().toIntOrNull()
