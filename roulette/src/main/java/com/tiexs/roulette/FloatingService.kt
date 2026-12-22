@@ -71,6 +71,37 @@ class FloatingService : Service() {
         return minOf(raw, wheel.size - raw)
     }
 
+    // Kelompok buntut sesuai pola pengamatan pengguna.
+    private val tailGroups = listOf(
+        listOf(2, 7, 12, 22, 27, 32),
+        listOf(3, 8, 13, 18, 23, 28)
+    )
+
+    private fun tailCandidates(data: List<Int>, window: Int): List<Int> {
+        val sample = data.takeLast(window)
+        val groupScores = tailGroups.map { group -> group.sumOf { n -> sample.count { it == n } } }
+        val bestScore = groupScores.maxOrNull() ?: 0
+        if (bestScore == 0) return emptyList()
+        val active = tailGroups.filterIndexed { index, _ -> groupScores[index] == bestScore }.flatten().distinct()
+        return active.sortedWith(
+            compareByDescending<Int> { n -> sample.count { it == n } }
+                .thenByDescending { n -> sample.indexOfLast { it == n } }
+                .thenBy { it }
+        )
+    }
+
+    private fun tailBacktest(data: List<Int>, window: Int): String {
+        if (data.size < 11) return "belum cukup data"
+        var attempts = 0
+        var hits = 0
+        for (i in 10 until data.size) {
+            val prior = data.subList(maxOf(0, i - window), i)
+            if (data[i] in tailCandidates(prior, window)) hits++
+            attempts++
+        }
+        val rate = hits * 100.0 / attempts
+        return "$hits/$attempts (" + String.format(java.util.Locale.US, "%.1f", rate) + "%)"
+    }
     // Combines direct frequency with nearby pockets on the physical wheel.
     private fun candidates(data: List<Int>, window: Int): List<Int> {
         val sample = data.takeLast(window)
@@ -121,7 +152,7 @@ class FloatingService : Service() {
             setBackgroundColor(0xff202124.toInt())
         }
         val title = TextView(this).apply {
-            text = "ROULETTE LIVE • FREKUENSI + POSISI RODA"
+            text = "ROULETTE LIVE • 3 MODEL ANALISIS"
             textSize = 16f; setTextColor(0xffffffff.toInt())
         }
         val input = EditText(this).apply {
@@ -135,16 +166,17 @@ class FloatingService : Service() {
 
         fun refresh() {
             val h = history()
-            val prediction = if (h.size >= 10) candidates(h, 40).joinToString("  •  ")
-                else "Masukkan minimal 10 hasil"
+            val prediction = if (h.size >= 10) candidates(h, 40).joinToString("  •  ") else "Masukkan minimal 10 hasil"
+            val tail = if (h.size >= 10) tailCandidates(h, 40).joinToString("  •  ").ifBlank { "Belum ada kelompok buntut yang aktif" } else "Masukkan minimal 10 hasil"
             stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
-                "5 KANDIDAT BERIKUTNYA (frekuensi + jarak posisi roda Eropa; 40 terakhir):\n$prediction\n\n" +
-                "UJI RIWAYAT (5 kandidat; hasil aktual berikutnya):\n" +
-                "40 putaran: ${backtest(h, 40)}\n" +
-                "100 putaran: ${backtest(h, 100)}\n" +
-                "300 putaran: ${backtest(h, 300)}\n\n" +
-                "Metode: frekuensi angka digabung jarak saku pada roda Eropa; tetangga 1–3 posisi ikut diberi bobot. " +
-                "Asumsi roda single-zero Eropa. Roulette tetap acak; skor historis bukan peluang pasti atau jaminan akurasi."
+                "MODEL 1 — FREKUENSI + POSISI RODA (40 terakhir):\n$prediction\n\n" +
+                "MODEL 2 — BUNTUT / KELOMPOK POLA (40 terakhir):\n$tail\n" +
+                "Kelompok A: 2, 7, 12, 22, 27, 32\n" +
+                "Kelompok B: 3, 8, 13, 18, 23, 28\n\n" +
+                "UJI RIWAYAT — frekuensi/roda: 40=${backtest(h, 40)} | 100=${backtest(h, 100)} | 300=${backtest(h, 300)}\n" +
+                "UJI RIWAYAT — buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n\n" +
+                "Model buntut memakai dua kelompok yang Mama berikan dan mengutamakan kelompok dengan kemunculan terbanyak pada histori. " +
+                "Asumsi roda single-zero Eropa untuk model posisi roda. Roulette tetap acak; hasil historis bukan peluang pasti atau jaminan akurasi."
         }
         add.setOnClickListener {
             val n = input.text.toString().toIntOrNull()
