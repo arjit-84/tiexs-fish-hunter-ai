@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <application android:allowBackup="true" android:label="TIEXS Roulette AI" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:icon="@drawable/arj_icon" android:roundIcon="@drawable/arj_icon" android:allowBackup="true" android:label="ARJ" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
