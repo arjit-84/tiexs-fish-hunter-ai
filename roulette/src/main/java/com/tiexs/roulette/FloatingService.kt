@@ -20,7 +20,6 @@ class FloatingService : Service() {
     private val prefs by lazy { getSharedPreferences("roulette_history", MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (bubble == null) showBubble()
         return START_STICKY
@@ -35,11 +34,8 @@ class FloatingService : Service() {
     private fun showBubble() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val b = TextView(this).apply {
-            text = "T\nAI"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(0xffffffff.toInt())
-            setBackgroundColor(0xffb71c1c.toInt())
+            text = "T\nAI"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(0xffffffff.toInt()); setBackgroundColor(0xffb71c1c.toInt())
             setOnClickListener { if (panel == null) showPanel() else hidePanel() }
         }
         val p = params(58, 58).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 240 }
@@ -61,6 +57,30 @@ class FloatingService : Service() {
         wm.addView(b,p); bubble=b
     }
 
+    private fun candidates(data: List<Int>, window: Int): List<Int> {
+        val sample = data.takeLast(window)
+        val counts = (0..36).associateWith { n -> sample.count { it == n } }
+        val lastSeen = (0..36).associateWith { n -> sample.indexOfLast { it == n } }
+        return (0..36).sortedWith(
+            compareByDescending<Int> { counts[it] ?: 0 }
+                .thenByDescending { lastSeen[it] ?: -1 }
+                .thenBy { it }
+        ).take(5)
+    }
+
+    private fun backtest(data: List<Int>, window: Int): String {
+        if (data.size < 11) return "belum cukup data"
+        var attempts = 0
+        var hits = 0
+        for (i in 10 until data.size) {
+            val prior = data.subList(maxOf(0, i - window), i)
+            if (data[i] in candidates(prior, window)) hits++
+            attempts++
+        }
+        val rate = hits * 100.0 / attempts
+        return "$hits/$attempts (" + String.format(java.util.Locale.US, "%.1f", rate) + "%)"
+    }
+
     private fun showPanel() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,11 +99,19 @@ class FloatingService : Service() {
         val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=13f }
         val close = Button(this).apply { text = "TUTUP PANEL" }
         box.addView(title); box.addView(input); box.addView(add); box.addView(status); box.addView(stats); box.addView(close)
+
         fun refresh() {
             val h = history()
-            val counts = (0..36).map { it to h.count { n -> n == it } }.sortedByDescending { it.second }.take(5)
-            stats.text = "Data tersimpan: ${h.size}\nTerbanyak: " + counts.joinToString("  ") { "${it.first}(${it.second})" } +
-                "\n\nFrekuensi masa lalu bukan prediksi hasil berikutnya."
+            val prediction = if (h.size >= 10) candidates(h, 40).joinToString("  •  ")
+                else "Masukkan minimal 10 hasil"
+            stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
+                "KANDIDAT PUTARAN BERIKUTNYA (frekuensi 40 terakhir):\n$prediction\n\n" +
+                "UJI RIWAYAT (5 kandidat; hasil aktual berikutnya):\n" +
+                "40 putaran: ${backtest(h, 40)}\n" +
+                "100 putaran: ${backtest(h, 100)}\n" +
+                "300 putaran: ${backtest(h, 300)}\n\n" +
+                "Catatan: kandidat hanya peringkat frekuensi masa lalu, bukan prediksi pasti. " +
+                "Roulette tetap acak; data lebih banyak membantu menguji metode, bukan menjamin akurasi."
         }
         add.setOnClickListener {
             val n = input.text.toString().toIntOrNull()
@@ -96,8 +124,8 @@ class FloatingService : Service() {
         }
         close.setOnClickListener { hidePanel() }
         refresh()
-        val p = params(300, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            gravity=Gravity.TOP or Gravity.START; x=80; y=250
+        val p = params(320, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            gravity=Gravity.TOP or Gravity.START; x=48; y=180
             flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
         wm.addView(box,p); panel=box
