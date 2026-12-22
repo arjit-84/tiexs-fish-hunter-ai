@@ -216,46 +216,30 @@ class FloatingService : Service() {
         fun refresh() {
             val h = history()
             slots.removeAllViews()
-            val visible = h.takeLast(12)
-            repeat(4) { rowIndex ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-                repeat(4) { colIndex ->
-                    val slotIndex = rowIndex * 4 + colIndex
-                    val historyIndex = h.size - visible.size + slotIndex
-                    val number = if (slotIndex < 12) visible.getOrNull(slotIndex) else null
-                    val ball = TextView(this).apply {
-                        text = number?.toString() ?: "+"
-                        textSize = if (number == null) 19f else 20f
-                        gravity = Gravity.CENTER
-                        setTextColor(0xffffffff.toInt())
-                        val bg = android.graphics.drawable.GradientDrawable()
-                        bg.shape = android.graphics.drawable.GradientDrawable.OVAL
-                        bg.setColor(if (number == null) 0xff34363a.toInt() else if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
-                        bg.setStroke(2, 0xffffd45c.toInt())
-                        background = bg
-                        val size = (resources.displayMetrics.density * 54).toInt()
-                        layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(7, 6, 7, 6) }
-                        setOnClickListener {
-                            if (number == null) {
-                                showNumberPicker { picked ->
-                                    val updated = history().toMutableList()
-                                    updated.add(picked)
-                                    saveHistory(updated)
-                                    status.text = "Angka tersimpan otomatis"
-                                    refresh()
-                                }
-                            } else {
-                                val updated = history().toMutableList()
-                                if (historyIndex in updated.indices) updated.removeAt(historyIndex)
-                                saveHistory(updated)
-                                status.text = "Angka dihapus dari riwayat"
-                                refresh()
-                            }
+            status.text = "Tersimpan: ${h.size} hasil • riwayat disembunyikan"
+            repeat(3) {
+                val slot = TextView(this).apply {
+                    text = "+"
+                    textSize = 23f
+                    gravity = Gravity.CENTER
+                    setTextColor(0xffffffff.toInt())
+                    val bg = android.graphics.drawable.GradientDrawable()
+                    bg.shape = android.graphics.drawable.GradientDrawable.OVAL
+                    bg.setColor(0xff34363a.toInt())
+                    bg.setStroke(2, 0xffffd45c.toInt())
+                    background = bg
+                    val size = (resources.displayMetrics.density * 58).toInt()
+                    layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(7, 6, 7, 6) }
+                    setOnClickListener {
+                        showNumberPicker { picked ->
+                            val updated = history().toMutableList()
+                            updated.add(picked)
+                            saveHistory(updated)
+                            refresh()
                         }
                     }
-                    row.addView(ball)
                 }
-                slots.addView(row)
+                slots.addView(slot)
             }
 
             balls.removeAllViews()
@@ -279,16 +263,11 @@ class FloatingService : Service() {
                     setTextColor(0xffffd45c.toInt())
                 })
             }
-            val freq = if (h.size >= 10) frequencyCandidates(h, 40).take(5).joinToString(" • ") else "-"
-            val wheelTop = if (h.size >= 10) wheelCandidates(h, 40).take(5).joinToString(" • ") else "-"
-            val tail = if (h.size >= 10) tailCandidates(h, 40).take(5).joinToString(" • ").ifBlank { "Belum ada kelompok aktif" } else "-"
             val combined = if (h.size >= 10) combinedCandidates(h, 40).take(3).joinToString(" • ") else "-"
-            stats.text = "GABUNGAN 3 MODEL — 3 KANDIDAT: $combined\n\n" +
-                "MODEL 1 — FREKUENSI (5 teratas): $freq\n" +
-                "MODEL 2 — POSISI RODA (5 teratas): $wheelTop\n" +
-                "MODEL 3 — BUNTUT (5 teratas): $tail\n\n" +
-                "UJI RIWAYAT buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n" +
-                "Roulette tetap acak; pola historis bukan jaminan hasil berikutnya."
+            stats.text = "3 KANDIDAT GABUNGAN MODEL: $combined\\n\\n" +
+                "Analisis memakai frekuensi, posisi roda, dan kelompok buntut.\\n" +
+                "Riwayat angka disimpan otomatis dan tidak ditampilkan.\\n" +
+                "Roulette tetap acak; kandidat bukan jaminan hasil berikutnya."
         }
         close.setOnClickListener { hidePanel() }
         refresh()
