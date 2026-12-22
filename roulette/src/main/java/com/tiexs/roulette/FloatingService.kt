@@ -208,12 +208,12 @@ class FloatingService : Service() {
             val h = history()
             slots.removeAllViews()
             val visible = h.takeLast(12)
-            repeat(3) { rowIndex ->
+            repeat(4) { rowIndex ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
                 repeat(4) { colIndex ->
                     val slotIndex = rowIndex * 4 + colIndex
                     val historyIndex = h.size - visible.size + slotIndex
-                    val number = visible.getOrNull(slotIndex)
+                    val number = if (slotIndex < 12) visible.getOrNull(slotIndex) else null
                     val ball = TextView(this).apply {
                         text = number?.toString() ?: "+"
                         textSize = if (number == null) 19f else 20f
