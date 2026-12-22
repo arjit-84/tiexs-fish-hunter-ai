@@ -161,7 +161,7 @@ class FloatingService : Service() {
         var hits = 0
         for (i in 10 until data.size) {
             val prior = data.subList(maxOf(0, i - window), i)
-            if (data[i] in candidates(prior, window)) hits++
+            if (data[i] in combinedCandidates(prior, window).take(3)) hits++
             attempts++
         }
         val rate = hits * 100.0 / attempts
