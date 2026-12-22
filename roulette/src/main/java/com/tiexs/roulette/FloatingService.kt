@@ -11,6 +11,8 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.NumberPicker
+import android.app.AlertDialog
 import android.widget.TextView
 
 class FloatingService : Service() {
@@ -178,41 +180,93 @@ class FloatingService : Service() {
             text = "ARJ • ANALISIS 3 MODEL"
             textSize = 16f; setTextColor(0xffffffff.toInt())
         }
-        val input = EditText(this).apply {
-            hint = "Masukkan angka 0–36"; inputType = 2; setTextColor(0xffffffff.toInt())
-        }
-        val status = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=13f }
-        val add = Button(this).apply { text = "SIMPAN ANGKA" }
-        val balls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 16, 0, 16) }
+        val status = TextView(this).apply { setTextColor(0xffffd45c.toInt()); textSize=12f }
+        val slots = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 10, 0, 8) }
+        val balls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 12, 0, 12) }
         val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=12f }
         val close = Button(this).apply { text = "TUTUP PANEL" }
-        box.addView(title); box.addView(input); box.addView(add); box.addView(status); box.addView(balls); box.addView(stats); box.addView(close)
+        box.addView(title); box.addView(TextView(this).apply {
+            text = "TEKAN BOLA KOSONG UNTUK INPUT • TEKAN BOLA TERISI UNTUK HAPUS"
+            setTextColor(0xffffd45c.toInt()); textSize = 11f
+        }); box.addView(slots); box.addView(status); box.addView(balls); box.addView(stats); box.addView(close)
+
+        fun saveHistory(values: List<Int>) {
+            prefs.edit().putString("history", values.joinToString(",")).apply()
+        }
+
+        fun showNumberPicker(onPicked: (Int) -> Unit) {
+            val picker = NumberPicker(this).apply { minValue = 0; maxValue = 36; wrapSelectorWheel = true }
+            AlertDialog.Builder(this)
+                .setTitle("Pilih angka hasil")
+                .setView(picker)
+                .setPositiveButton("SIMPAN") { _, _ -> onPicked(picker.value) }
+                .setNegativeButton("BATAL", null)
+                .show()
+        }
 
         fun refresh() {
             val h = history()
-            balls.removeAllViews()
-            if (h.size >= 10) {
-                combinedCandidates(h, 40).take(3).forEach { number ->
+            slots.removeAllViews()
+            val visible = h.takeLast(12)
+            repeat(3) { rowIndex ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                repeat(4) { colIndex ->
+                    val slotIndex = rowIndex * 4 + colIndex
+                    val historyIndex = h.size - visible.size + slotIndex
+                    val number = visible.getOrNull(slotIndex)
                     val ball = TextView(this).apply {
-                        text = number.toString()
-                        textSize = 22f
+                        text = number?.toString() ?: "+"
+                        textSize = if (number == null) 19f else 20f
                         gravity = Gravity.CENTER
                         setTextColor(0xffffffff.toInt())
                         val bg = android.graphics.drawable.GradientDrawable()
                         bg.shape = android.graphics.drawable.GradientDrawable.OVAL
-                        bg.setColor(if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
-                        bg.setStroke(3, 0xffffd45c.toInt())
+                        bg.setColor(if (number == null) 0xff34363a.toInt() else if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
+                        bg.setStroke(2, 0xffffd45c.toInt())
                         background = bg
-                        val size = (resources.displayMetrics.density * 66).toInt()
-                        layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                            setMargins(8, 0, 8, 0)
+                        val size = (resources.displayMetrics.density * 54).toInt()
+                        layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(7, 6, 7, 6) }
+                        setOnClickListener {
+                            if (number == null) {
+                                showNumberPicker { picked ->
+                                    val updated = history().toMutableList()
+                                    updated.add(picked)
+                                    saveHistory(updated)
+                                    status.text = "Angka tersimpan otomatis"
+                                    refresh()
+                                }
+                            } else {
+                                val updated = history().toMutableList()
+                                if (historyIndex in updated.indices) updated.removeAt(historyIndex)
+                                saveHistory(updated)
+                                status.text = "Angka dihapus dari riwayat"
+                                refresh()
+                            }
                         }
+                    }
+                    row.addView(ball)
+                }
+                slots.addView(row)
+            }
+
+            balls.removeAllViews()
+            if (h.size >= 10) {
+                combinedCandidates(h, 40).take(3).forEach { number ->
+                    val ball = TextView(this).apply {
+                        text = number.toString(); textSize = 22f; gravity = Gravity.CENTER
+                        setTextColor(0xffffffff.toInt())
+                        val bg = android.graphics.drawable.GradientDrawable()
+                        bg.shape = android.graphics.drawable.GradientDrawable.OVAL
+                        bg.setColor(if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
+                        bg.setStroke(3, 0xffffd45c.toInt()); background = bg
+                        val size = (resources.displayMetrics.density * 66).toInt()
+                        layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(8, 0, 8, 0) }
                     }
                     balls.addView(ball)
                 }
             } else {
                 balls.addView(TextView(this).apply {
-                    text = "Masukkan minimal 10 hasil untuk melihat 3 kandidat"
+                    text = "3 kandidat muncul setelah minimal 10 hasil"
                     setTextColor(0xffffd45c.toInt())
                 })
             }
@@ -220,22 +274,12 @@ class FloatingService : Service() {
             val wheelTop = if (h.size >= 10) wheelCandidates(h, 40).take(5).joinToString(" • ") else "-"
             val tail = if (h.size >= 10) tailCandidates(h, 40).take(5).joinToString(" • ").ifBlank { "Belum ada kelompok aktif" } else "-"
             val combined = if (h.size >= 10) combinedCandidates(h, 40).take(3).joinToString(" • ") else "-"
-            stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
-                "GABUNGAN 3 MODEL — 3 KANDIDAT: $combined\n\n" +
+            stats.text = "GABUNGAN 3 MODEL — 3 KANDIDAT: $combined\n\n" +
                 "MODEL 1 — FREKUENSI (5 teratas): $freq\n" +
                 "MODEL 2 — POSISI RODA (5 teratas): $wheelTop\n" +
                 "MODEL 3 — BUNTUT (5 teratas): $tail\n\n" +
                 "UJI RIWAYAT buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n" +
                 "Roulette tetap acak; pola historis bukan jaminan hasil berikutnya."
-        }
-        add.setOnClickListener {
-            val n = input.text.toString().toIntOrNull()
-            if (n == null || n !in 0..36) status.text = "Masukkan angka 0 sampai 36."
-            else {
-                val h = history().toMutableList(); h.add(n)
-                prefs.edit().putString("history", h.joinToString(",")).apply()
-                status.text = "Tersimpan: $n"; input.text.clear(); refresh()
-            }
         }
         close.setOnClickListener { hidePanel() }
         refresh()
