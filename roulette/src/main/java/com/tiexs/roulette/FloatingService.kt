@@ -11,7 +11,6 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.app.AlertDialog
 import android.widget.TextView
 
@@ -186,7 +185,7 @@ class FloatingService : Service() {
         val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=12f }
         val close = Button(this).apply { text = "TUTUP PANEL" }
         box.addView(title); box.addView(TextView(this).apply {
-            text = "TEKAN BOLA KOSONG UNTUK INPUT • TEKAN BOLA TERISI UNTUK HAPUS"
+            text = "KETIK ANGKA DI BOLA KOSONG • TEKAN BOLA TERISI UNTUK HAPUS"
             setTextColor(0xffffd45c.toInt()); textSize = 11f
         }); box.addView(slots); box.addView(status); box.addView(balls); box.addView(stats); box.addView(close)
 
@@ -195,11 +194,21 @@ class FloatingService : Service() {
         }
 
         fun showNumberPicker(onPicked: (Int) -> Unit) {
-            val picker = NumberPicker(this).apply { minValue = 0; maxValue = 36; wrapSelectorWheel = true }
+            val typedNumber = EditText(this).apply {
+                hint = "Ketik angka 0–36"
+                inputType = 2
+                textSize = 22f
+                setTextColor(0xff202124.toInt())
+                setPadding(24, 18, 24, 18)
+            }
             AlertDialog.Builder(this)
-                .setTitle("Pilih angka hasil")
-                .setView(picker)
-                .setPositiveButton("SIMPAN") { _, _ -> onPicked(picker.value) }
+                .setTitle("Ketik hasil")
+                .setView(typedNumber)
+                .setPositiveButton("SIMPAN") { _, _ ->
+                    val value = typedNumber.text.toString().toIntOrNull()
+                    if (value != null && value in 0..36) onPicked(value)
+                    else status.text = "Masukkan angka 0 sampai 36."
+                }
                 .setNegativeButton("BATAL", null)
                 .show()
         }
