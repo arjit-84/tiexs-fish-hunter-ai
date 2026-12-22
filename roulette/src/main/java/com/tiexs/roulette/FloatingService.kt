@@ -173,12 +173,7 @@ class FloatingService : Service() {
             val tail = if (h.size >= 10) tailCandidates(h, 40).joinToString("  •  ").ifBlank { "Belum ada kelompok buntut yang aktif" } else "Masukkan minimal 10 hasil"
             stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
                 "MODEL 1 — FREKUENSI + POSISI RODA (40 terakhir):\n$prediction\n\n" +
-                "MODEL 2 — BUNTUT / KELOMPOK POLA (40 terakhir):\n$tail\n" +
-                "Kelompok 1: 1, 6, 11, 16, 21, 26, 31\n" +
-                "Kelompok 2: 2, 7, 12, 22, 27, 32\n" +
-                "Kelompok 3: 3, 8, 13, 18, 23, 28, 33\n" +
-                "Kelompok 4: 4, 9, 14, 19, 24, 29\n" +
-                "Kelompok 5: 5, 10, 15, 20, 25, 30\n\n" +
+                "MODEL 2 — PREDIKSI BUNTUT (semua angka kandidat, 40 terakhir):\n$tail\n\n" +
                 "UJI RIWAYAT — frekuensi/roda: 40=${backtest(h, 40)} | 100=${backtest(h, 100)} | 300=${backtest(h, 300)}\n" +
                 "UJI RIWAYAT — buntut: 40=${tailBacktest(h, 40)} | 100=${tailBacktest(h, 100)} | 300=${tailBacktest(h, 300)}\n\n" +
                 "Model buntut memakai lima kelompok pola dan mengutamakan kelompok dengan kemunculan terbanyak pada histori. " +
