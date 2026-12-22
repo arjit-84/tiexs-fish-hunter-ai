@@ -57,12 +57,45 @@ class FloatingService : Service() {
         wm.addView(b,p); bubble=b
     }
 
+    // Standard European single-zero wheel order, clockwise.
+    private val wheel = listOf(
+        0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8,
+        23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12,
+        35, 3, 26
+    )
+
+    private fun wheelDistance(a: Int, b: Int): Int {
+        val ia = wheel.indexOf(a)
+        val ib = wheel.indexOf(b)
+        val raw = kotlin.math.abs(ia - ib)
+        return minOf(raw, wheel.size - raw)
+    }
+
+    // Combines direct frequency with nearby pockets on the physical wheel.
     private fun candidates(data: List<Int>, window: Int): List<Int> {
         val sample = data.takeLast(window)
-        val counts = (0..36).associateWith { n -> sample.count { it == n } }
+        val scores = (0..36).associateWith { 0.0 }.toMutableMap()
         val lastSeen = (0..36).associateWith { n -> sample.indexOfLast { it == n } }
+
+        sample.forEachIndexed { index, result ->
+            val recencyWeight = 0.75 + 0.25 * (index + 1).toDouble() / sample.size.coerceAtLeast(1)
+            for (candidate in 0..36) {
+                val distance = wheelDistance(result, candidate)
+                val wheelWeight = when (distance) {
+                    0 -> 2.0
+                    1 -> 1.25
+                    2 -> 0.65
+                    3 -> 0.25
+                    else -> 0.0
+                }
+                if (wheelWeight > 0.0) {
+                    scores[candidate] = (scores[candidate] ?: 0.0) + wheelWeight * recencyWeight
+                }
+            }
+        }
+
         return (0..36).sortedWith(
-            compareByDescending<Int> { counts[it] ?: 0 }
+            compareByDescending<Int> { scores[it] ?: 0.0 }
                 .thenByDescending { lastSeen[it] ?: -1 }
                 .thenBy { it }
         ).take(5)
@@ -88,7 +121,7 @@ class FloatingService : Service() {
             setBackgroundColor(0xff202124.toInt())
         }
         val title = TextView(this).apply {
-            text = "ROULETTE LIVE • CATAT HASIL"
+            text = "ROULETTE LIVE • FREKUENSI + POSISI RODA"
             textSize = 16f; setTextColor(0xffffffff.toInt())
         }
         val input = EditText(this).apply {
@@ -105,13 +138,13 @@ class FloatingService : Service() {
             val prediction = if (h.size >= 10) candidates(h, 40).joinToString("  •  ")
                 else "Masukkan minimal 10 hasil"
             stats.text = "HISTORY TERSIMPAN: ${h.size}\n" +
-                "KANDIDAT PUTARAN BERIKUTNYA (frekuensi 40 terakhir):\n$prediction\n\n" +
+                "5 KANDIDAT BERIKUTNYA (frekuensi + jarak posisi roda Eropa; 40 terakhir):\n$prediction\n\n" +
                 "UJI RIWAYAT (5 kandidat; hasil aktual berikutnya):\n" +
                 "40 putaran: ${backtest(h, 40)}\n" +
                 "100 putaran: ${backtest(h, 100)}\n" +
                 "300 putaran: ${backtest(h, 300)}\n\n" +
-                "Catatan: kandidat hanya peringkat frekuensi masa lalu, bukan prediksi pasti. " +
-                "Roulette tetap acak; data lebih banyak membantu menguji metode, bukan menjamin akurasi."
+                "Metode: frekuensi angka digabung jarak saku pada roda Eropa; tetangga 1–3 posisi ikut diberi bobot. " +
+                "Asumsi roda single-zero Eropa. Roulette tetap acak; skor historis bukan peluang pasti atau jaminan akurasi."
         }
         add.setOnClickListener {
             val n = input.text.toString().toIntOrNull()
