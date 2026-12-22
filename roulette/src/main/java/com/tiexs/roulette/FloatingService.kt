@@ -75,7 +75,7 @@ class FloatingService : Service() {
     private val tailGroups = listOf(
         listOf(1, 6, 11, 16, 21, 26, 31),
         listOf(2, 7, 12, 22, 27, 32),
-        listOf(3, 8, 13, 18, 23, 28),
+        listOf(3, 8, 13, 18, 23, 28, 33),
         listOf(4, 9, 14, 19, 24, 29),
         listOf(5, 10, 15, 20, 25, 30)
     )
@@ -176,7 +176,7 @@ class FloatingService : Service() {
                 "MODEL 2 — BUNTUT / KELOMPOK POLA (40 terakhir):\n$tail\n" +
                 "Kelompok 1: 1, 6, 11, 16, 21, 26, 31\n" +
                 "Kelompok 2: 2, 7, 12, 22, 27, 32\n" +
-                "Kelompok 3: 3, 8, 13, 18, 23, 28\n" +
+                "Kelompok 3: 3, 8, 13, 18, 23, 28, 33\n" +
                 "Kelompok 4: 4, 9, 14, 19, 24, 29\n" +
                 "Kelompok 5: 5, 10, 15, 20, 25, 30\n\n" +
                 "UJI RIWAYAT — frekuensi/roda: 40=${backtest(h, 40)} | 100=${backtest(h, 100)} | 300=${backtest(h, 300)}\n" +
