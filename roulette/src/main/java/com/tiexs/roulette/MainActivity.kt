@@ -20,7 +20,7 @@ class MainActivity : Activity() {
             setPadding(28, 32, 28, 32)
         }
         root.addView(TextView(this).apply {
-            text = "TIEXS ROULETTE AI\n\nPencatat hasil & analisis statistik roulette.\nBukan alat untuk memastikan angka berikutnya."
+            text = "ARJ\n\nPencatat hasil & analisis statistik.\nBukan alat untuk memastikan angka berikutnya."
             textSize = 20f
             gravity = Gravity.CENTER
         }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
