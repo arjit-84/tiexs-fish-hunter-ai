@@ -220,25 +220,65 @@ class FloatingService : Service() {
         ).take(8)
     }
 
-    // Model 4: pola jarak numerik antar hasil berurutan (selisih 0-36).
-    // Jarak yang sering muncul dipakai untuk menguji angka di sekitar hasil terakhir.
+    // Model 4: analisis jarak angka berurutan.
+    // Menggabungkan jarak absolut, arah naik/turun, dan pola jarak yang berulang.
     private fun numericDistanceCandidates(data: List<Int>, window: Int): List<Int> {
         val sample = data.takeLast(window)
         if (sample.size < 2) return emptyList()
-        val gaps = sample.zipWithNext { a, b -> kotlin.math.abs(b - a) }
-        val rankedGaps = (1..36).sortedWith(
-            compareByDescending<Int> { gap -> gaps.withIndex().sumOf { (i, value) ->
-                if (value == gap) 0.75 + 0.25 * (i + 1).toDouble() / gaps.size.coerceAtLeast(1) else 0.0
-            } }.thenBy { it }
-        ).take(5)
+
+        val deltas = sample.zipWithNext { a, b -> b - a }
+        val gaps = deltas.map { kotlin.math.abs(it) }
         val last = sample.last()
         val scores = (0..36).associateWith { 0.0 }.toMutableMap()
-        rankedGaps.forEachIndexed { rank, gap ->
-            val weight = (rankedGaps.size - rank).toDouble()
+
+        // Frekuensi jarak diberi bobot lebih besar untuk pola yang lebih baru.
+        val rankedGaps = (1..36).map { gap ->
+            val score = gaps.withIndex().sumOf { (i, value) ->
+                if (value == gap) 0.7 + 0.6 * (i + 1).toDouble() / gaps.size else 0.0
+            }
+            gap to score
+        }.filter { it.second > 0.0 }.sortedByDescending { it.second }.take(8)
+
+        rankedGaps.forEachIndexed { rank, (gap, strength) ->
+            val weight = strength * (1.0 + (7 - rank) * 0.12)
             listOf(last + gap, last - gap).filter { it in 0..36 }.forEach { n ->
                 scores[n] = (scores[n] ?: 0.0) + weight
             }
         }
+
+        // Uji pengulangan jarak bertanda: jika selisih terakhir pernah muncul,
+        // angka sesudah kemunculan lama ikut menjadi kandidat.
+        val latestDelta = deltas.last()
+        for (i in 0 until deltas.lastIndex) {
+            if (deltas[i] == latestDelta) {
+                val nextIndex = i + 2
+                if (nextIndex < sample.size) {
+                    val candidate = sample[nextIndex]
+                    scores[candidate] = (scores[candidate] ?: 0.0) + 2.5
+                }
+            }
+        }
+
+        // Cari pasangan dua jarak terakhir yang pernah berulang dalam history.
+        if (deltas.size >= 2) {
+            val a = deltas[deltas.lastIndex - 1]
+            val b = deltas.last()
+            for (i in 0 until deltas.size - 2) {
+                if (deltas[i] == a && deltas[i + 1] == b) {
+                    val nextIndex = i + 3
+                    if (nextIndex < sample.size) {
+                        val candidate = sample[nextIndex]
+                        scores[candidate] = (scores[candidate] ?: 0.0) + 4.0
+                    }
+                }
+            }
+        }
+
+        // Proyeksi arah dan besar jarak terakhir, dengan validasi rentang 0-36.
+        listOf(last + latestDelta, last - latestDelta).filter { it in 0..36 }.forEach { n ->
+            scores[n] = (scores[n] ?: 0.0) + 1.0
+        }
+
         return (0..36).sortedWith(
             compareByDescending<Int> { scores[it] ?: 0.0 }
                 .thenByDescending { sample.indexOfLast { n -> n == it } }
