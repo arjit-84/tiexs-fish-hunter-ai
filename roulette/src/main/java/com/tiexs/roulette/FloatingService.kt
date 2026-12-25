@@ -23,7 +23,7 @@ class FloatingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (bubbles.isEmpty()) showBubble()
+        if (bubbles.isEmpty()) { showBubble(); updateCandidates() }
         return START_STICKY
     }
 
@@ -298,8 +298,8 @@ class FloatingService : Service() {
             }
             val p = params(size, size).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (18 + index * 64) * resources.displayMetrics.density.toInt()
-                y = (318 * resources.displayMetrics.density).toInt()
+                x = 18 + index * 64
+                y = 318
             }
             wm.addView(ball, p)
             candidateBubbles.add(ball)
