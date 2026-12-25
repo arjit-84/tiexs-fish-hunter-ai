@@ -35,52 +35,43 @@ class FloatingService : Service() {
 
     private fun showBubble() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        repeat(3) { index ->
-            val ball = TextView(this).apply {
-                text = ""
-                gravity = Gravity.CENTER
-                val size = (resources.displayMetrics.density * 62).toInt()
-                layoutParams = LinearLayout.LayoutParams(size, size)
-                updateBallColor(this, index)
-                setOnClickListener { showNumberInput(index) }
+        val size = (resources.displayMetrics.density * 58).toInt()
+        val addBall = TextView(this).apply {
+            text = "+"
+            textSize = 34f
+            setTextColor(0xffffffff.toInt())
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xff087eae.toInt())
+                setStroke((2 * resources.displayMetrics.density).toInt(), 0xffffd45c.toInt())
             }
-            val p = params((resources.displayMetrics.density * 62).toInt(), (resources.displayMetrics.density * 62).toInt()).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = (18 + index * 72); y = 240
-            }
-            ball.setOnTouchListener(object : View.OnTouchListener {
-                var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
-                override fun onTouch(v: View, e: MotionEvent): Boolean {
-                    when (e.action) {
-                        MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; return true }
-                        MotionEvent.ACTION_MOVE -> {
-                            val dx=(e.rawX-sx).toInt(); val dy=(e.rawY-sy).toInt()
-                            if (kotlin.math.abs(dx)+kotlin.math.abs(dy)>8) moved=true
-                            p.x=ox+dx; p.y=oy+dy; wm.updateViewLayout(v,p); return true
-                        }
-                        MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); return true }
+            elevation = 14f
+            setOnClickListener { showNumberInput(0) }
+        }
+        val p = params(size, size).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 240 }
+        makeDraggable(addBall, p)
+        wm.addView(addBall, p)
+        bubbles.add(addBall)
+    }
+
+    private fun makeDraggable(view: View, p: WindowManager.LayoutParams) {
+        view.setOnTouchListener(object : View.OnTouchListener {
+            var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+            override fun onTouch(v: View, e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; return true }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx=(e.rawX-sx).toInt(); val dy=(e.rawY-sy).toInt()
+                        if (kotlin.math.abs(dx)+kotlin.math.abs(dy)>8) moved=true
+                        p.x=ox+dx; p.y=oy+dy; wm.updateViewLayout(v,p); return true
                     }
-                    return false
+                    MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); return true }
                 }
-            })
-            wm.addView(ball,p)
-            bubbles.add(ball)
-        }
+                return false
+            }
+        })
     }
-
-    private fun updateBallColor(ball: View, index: Int) {
-        val count = prefs.getInt("ball_count_$index", 0)
-        val colors = intArrayOf(0xff087eae.toInt(), 0xff8e24aa.toInt(), 0xff00897b.toInt())
-        val active = intArrayOf(0xffffb300.toInt(), 0xff00c853.toInt(), 0xff2979ff.toInt())
-        val drawable = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(if (count == 0) colors[index] else active[index])
-            setStroke((2 * resources.displayMetrics.density).toInt(), 0xffffe082.toInt())
-        }
-        ball.background = drawable
-        ball.elevation = 12f
-    }
-
     private fun showNumberInput(index: Int) {
         inputView?.let { runCatching { wm.removeView(it) } }
         val field = EditText(this).apply {
@@ -110,9 +101,7 @@ class FloatingService : Service() {
             if (number != null && number in 0..36) {
                 val old = history().toMutableList()
                 old.add(number)
-                prefs.edit().putString("history", old.joinToString(","))
-                    .putInt("ball_count_$index", prefs.getInt("ball_count_$index", 0) + 1).apply()
-                bubbles.getOrNull(index)?.let { updateBallColor(it, index) }
+                prefs.edit().putString("history", old.joinToString(",")).apply()
                 updateCandidates()
                 closeNumberInput()
             } else {
@@ -281,31 +270,25 @@ class FloatingService : Service() {
         val h = history()
         if (h.size < 10) return
         val numbers = combinedCandidates(h, 40).take(3)
-        val size = (resources.displayMetrics.density * 54).toInt()
-        numbers.forEachIndexed { index, number ->
-            val ball = TextView(this).apply {
-                text = number.toString()
-                textSize = 20f
-                gravity = Gravity.CENTER
-                setTextColor(0xffffffff.toInt())
-                val red = listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(if (number == 0) 0xff16833b.toInt() else if (number in red) 0xffc62828.toInt() else 0xff171717.toInt())
-                    setStroke((3 * resources.displayMetrics.density).toInt(), 0xffffd45c.toInt())
-                }
-                elevation = 14f
+        val size = (resources.displayMetrics.density * 78).toInt()
+        val ball = TextView(this).apply {
+            text = numbers.joinToString("\n")
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(0xffffffff.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xff252525.toInt())
+                setStroke((3 * resources.displayMetrics.density).toInt(), 0xffffd45c.toInt())
             }
-            val p = params(size, size).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = 18 + index * 64
-                y = 318
-            }
-            wm.addView(ball, p)
-            candidateBubbles.add(ball)
+            elevation = 14f
+            contentDescription = "Kandidat roulette"
         }
+        val p = params(size, size).apply { gravity = Gravity.TOP or Gravity.START; x = 92; y = 230 }
+        makeDraggable(ball, p)
+        wm.addView(ball, p)
+        candidateBubbles.add(ball)
     }
-
     private fun history(): List<Int> = prefs.getString("history","").orEmpty()
         .split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..36 } }
 
