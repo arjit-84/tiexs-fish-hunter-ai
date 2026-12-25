@@ -17,6 +17,7 @@ import android.widget.TextView
 class FloatingService : Service() {
     private lateinit var wm: WindowManager
     private val bubbles = mutableListOf<View>()
+    private val candidateBubbles = mutableListOf<View>()
     private var inputView: EditText? = null
     private val prefs by lazy { getSharedPreferences("roulette_history", MODE_PRIVATE) }
 
@@ -112,6 +113,7 @@ class FloatingService : Service() {
                 prefs.edit().putString("history", old.joinToString(","))
                     .putInt("ball_count_$index", prefs.getInt("ball_count_$index", 0) + 1).apply()
                 bubbles.getOrNull(index)?.let { updateBallColor(it, index) }
+                updateCandidates()
                 closeNumberInput()
             } else {
                 field.error = "0–36"
@@ -216,9 +218,35 @@ class FloatingService : Service() {
         ).take(8)
     }
 
+    // Model 4: pola jarak numerik antar hasil berurutan (selisih 0-36).
+    // Jarak yang sering muncul dipakai untuk menguji angka di sekitar hasil terakhir.
+    private fun numericDistanceCandidates(data: List<Int>, window: Int): List<Int> {
+        val sample = data.takeLast(window)
+        if (sample.size < 2) return emptyList()
+        val gaps = sample.zipWithNext { a, b -> kotlin.math.abs(b - a) }
+        val rankedGaps = (1..36).sortedWith(
+            compareByDescending<Int> { gap -> gaps.withIndex().sumOf { (i, value) ->
+                if (value == gap) 0.75 + 0.25 * (i + 1).toDouble() / gaps.size.coerceAtLeast(1) else 0.0
+            } }.thenBy { it }
+        ).take(5)
+        val last = sample.last()
+        val scores = (0..36).associateWith { 0.0 }.toMutableMap()
+        rankedGaps.forEachIndexed { rank, gap ->
+            val weight = (rankedGaps.size - rank).toDouble()
+            listOf(last + gap, last - gap).filter { it in 0..36 }.forEach { n ->
+                scores[n] = (scores[n] ?: 0.0) + weight
+            }
+        }
+        return (0..36).sortedWith(
+            compareByDescending<Int> { scores[it] ?: 0.0 }
+                .thenByDescending { sample.indexOfLast { n -> n == it } }
+                .thenBy { it }
+        ).filter { (scores[it] ?: 0.0) > 0.0 }
+    }
+
     // Model 3: tail-group heuristic already defined above.
     private fun combinedCandidates(data: List<Int>, window: Int): List<Int> {
-        val models = listOf(frequencyCandidates(data, window), wheelCandidates(data, window), tailCandidates(data, window))
+        val models = listOf(frequencyCandidates(data, window), wheelCandidates(data, window), tailCandidates(data, window), numericDistanceCandidates(data, window))
         val points = (0..36).associateWith { 0 }.toMutableMap()
         models.forEach { ranking ->
             ranking.forEachIndexed { index, number ->
@@ -247,12 +275,44 @@ class FloatingService : Service() {
 
 
 
+    private fun updateCandidates() {
+        candidateBubbles.forEach { runCatching { wm.removeView(it) } }
+        candidateBubbles.clear()
+        val h = history()
+        if (h.size < 10) return
+        val numbers = combinedCandidates(h, 40).take(3)
+        val size = (resources.displayMetrics.density * 54).toInt()
+        numbers.forEachIndexed { index, number ->
+            val ball = TextView(this).apply {
+                text = number.toString()
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(0xffffffff.toInt())
+                val red = listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(if (number == 0) 0xff16833b.toInt() else if (number in red) 0xffc62828.toInt() else 0xff171717.toInt())
+                    setStroke((3 * resources.displayMetrics.density).toInt(), 0xffffd45c.toInt())
+                }
+                elevation = 14f
+            }
+            val p = params(size, size).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (18 + index * 64) * resources.displayMetrics.density.toInt()
+                y = (318 * resources.displayMetrics.density).toInt()
+            }
+            wm.addView(ball, p)
+            candidateBubbles.add(ball)
+        }
+    }
+
     private fun history(): List<Int> = prefs.getString("history","").orEmpty()
         .split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..36 } }
 
     override fun onDestroy() {
         closeNumberInput()
         bubbles.forEach { runCatching { wm.removeView(it) } }; bubbles.clear()
+        candidateBubbles.forEach { runCatching { wm.removeView(it) } }; candidateBubbles.clear()
         super.onDestroy()
     }
 }
