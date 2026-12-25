@@ -106,9 +106,9 @@ class FloatingService : Service() {
         }
         field.setOnEditorActionListener { _, _, _ ->
             val number = field.text.toString().trim().toIntOrNull()
-            if (number in 0..36) {
+            if (number != null && number in 0..36) {
                 val old = history().toMutableList()
-                old.add(number!!)
+                old.add(number)
                 prefs.edit().putString("history", old.joinToString(","))
                     .putInt("ball_count_$index", prefs.getInt("ball_count_$index", 0) + 1).apply()
                 bubbles.getOrNull(index)?.let { updateBallColor(it, index) }
