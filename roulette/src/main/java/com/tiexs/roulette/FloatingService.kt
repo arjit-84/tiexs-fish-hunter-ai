@@ -194,23 +194,41 @@ class FloatingService : Service() {
         }
 
         fun showNumberPicker(onPicked: (Int) -> Unit) {
-            val typedNumber = EditText(this).apply {
-                hint = "Ketik angka 0–36"
-                inputType = 2
-                textSize = 22f
-                setTextColor(0xff202124.toInt())
-                setPadding(24, 18, 24, 18)
+            // Service overlay tidak memiliki Activity window token untuk AlertDialog.
+            // Tampilkan input langsung di panel overlay agar tidak force close.
+            box.findViewWithTag<View>("roulette_number_input")?.let { box.removeView(it) }
+            val row = LinearLayout(this).apply {
+                tag = "roulette_number_input"
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 8, 0, 8)
             }
-            AlertDialog.Builder(this)
-                .setTitle("Ketik hasil")
-                .setView(typedNumber)
-                .setPositiveButton("SIMPAN") { _, _ ->
-                    val value = typedNumber.text.toString().toIntOrNull()
-                    if (value != null && value in 0..36) onPicked(value)
-                    else status.text = "Masukkan angka 0 sampai 36."
+            val typedNumber = EditText(this).apply {
+                hint = "Angka 0–36"
+                inputType = 2
+                textSize = 20f
+                setTextColor(0xffffffff.toInt())
+                setHintTextColor(0xffbbbbbb.toInt())
+                setPadding(12, 8, 12, 8)
+                layoutParams = LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val save = Button(this).apply { text = "SIMPAN" }
+            val cancel = Button(this).apply { text = "BATAL" }
+            row.addView(typedNumber)
+            row.addView(save)
+            row.addView(cancel)
+            box.addView(row, box.indexOfChild(slots) + 1)
+            save.setOnClickListener {
+                val value = typedNumber.text.toString().trim().toIntOrNull()
+                if (value != null && value in 0..36) {
+                    box.removeView(row)
+                    onPicked(value)
+                } else {
+                    status.text = "Masukkan angka 0 sampai 36."
                 }
-                .setNegativeButton("BATAL", null)
-                .show()
+            }
+            cancel.setOnClickListener { box.removeView(row) }
+            typedNumber.requestFocus()
         }
 
         fun refresh() {
