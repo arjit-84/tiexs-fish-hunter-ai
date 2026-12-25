@@ -50,23 +50,29 @@ class FloatingService : Service() {
             setOnClickListener { showNumberInput(0) }
         }
         val p = params(size, size).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 240 }
-        makeDraggable(addBall, p)
+        makeDraggable(addBall, p) { resetHistory() }
         wm.addView(addBall, p)
         bubbles.add(addBall)
     }
 
-    private fun makeDraggable(view: View, p: WindowManager.LayoutParams) {
+    private fun makeDraggable(view: View, p: WindowManager.LayoutParams, onLongPress: (() -> Unit)? = null) {
         view.setOnTouchListener(object : View.OnTouchListener {
-            var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+            var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false; var downAt = 0L
             override fun onTouch(v: View, e: MotionEvent): Boolean {
                 when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; return true }
+                    MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; downAt=android.os.SystemClock.elapsedRealtime(); return true }
                     MotionEvent.ACTION_MOVE -> {
                         val dx=(e.rawX-sx).toInt(); val dy=(e.rawY-sy).toInt()
                         if (kotlin.math.abs(dx)+kotlin.math.abs(dy)>8) moved=true
                         p.x=ox+dx; p.y=oy+dy; wm.updateViewLayout(v,p); return true
                     }
-                    MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); return true }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) {
+                            val heldMs = android.os.SystemClock.elapsedRealtime() - downAt
+                            if (onLongPress != null && heldMs >= 2000L) onLongPress() else v.performClick()
+                        }
+                        return true
+                    }
                 }
                 return false
             }
@@ -114,6 +120,13 @@ class FloatingService : Service() {
         field.requestFocus()
         val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         field.postDelayed({ imm.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }, 180)
+    }
+
+    private fun resetHistory() {
+        prefs.edit().remove("history").apply()
+        closeNumberInput()
+        updateCandidates()
+        android.widget.Toast.makeText(this, "HISTORY BERHASIL DIHAPUS", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun closeNumberInput() {
