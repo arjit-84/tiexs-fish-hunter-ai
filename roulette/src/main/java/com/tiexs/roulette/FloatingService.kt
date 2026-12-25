@@ -16,13 +16,13 @@ import android.widget.TextView
 
 class FloatingService : Service() {
     private lateinit var wm: WindowManager
-    private var bubble: View? = null
-    private var panel: View? = null
+    private val bubbles = mutableListOf<View>()
+    private var inputView: EditText? = null
     private val prefs by lazy { getSharedPreferences("roulette_history", MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (bubble == null) showBubble()
+        if (bubbles.isEmpty()) showBubble()
         return START_STICKY
     }
 
@@ -34,28 +34,104 @@ class FloatingService : Service() {
 
     private fun showBubble() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val b = TextView(this).apply {
-            text = "T\nAI"; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(0xffffffff.toInt()); setBackgroundColor(0xffb71c1c.toInt())
-            setOnClickListener { if (panel == null) showPanel() else hidePanel() }
-        }
-        val p = params(58, 58).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 240 }
-        b.setOnTouchListener(object : View.OnTouchListener {
-            var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
-            override fun onTouch(v: View, e: MotionEvent): Boolean {
-                when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; return true }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx=(e.rawX-sx).toInt(); val dy=(e.rawY-sy).toInt()
-                        if (kotlin.math.abs(dx)+kotlin.math.abs(dy)>8) moved=true
-                        p.x=ox+dx; p.y=oy+dy; wm.updateViewLayout(v,p); return true
-                    }
-                    MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); return true }
-                }
-                return false
+        repeat(3) { index ->
+            val ball = TextView(this).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                val size = (resources.displayMetrics.density * 62).toInt()
+                layoutParams = LinearLayout.LayoutParams(size, size)
+                updateBallColor(this, index)
+                setOnClickListener { showNumberInput(index) }
             }
-        })
-        wm.addView(b,p); bubble=b
+            val p = params((resources.displayMetrics.density * 62).toInt(), (resources.displayMetrics.density * 62).toInt()).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (18 + index * 72); y = 240
+            }
+            ball.setOnTouchListener(object : View.OnTouchListener {
+                var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+                override fun onTouch(v: View, e: MotionEvent): Boolean {
+                    when (e.action) {
+                        MotionEvent.ACTION_DOWN -> { sx=e.rawX; sy=e.rawY; ox=p.x; oy=p.y; moved=false; return true }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx=(e.rawX-sx).toInt(); val dy=(e.rawY-sy).toInt()
+                            if (kotlin.math.abs(dx)+kotlin.math.abs(dy)>8) moved=true
+                            p.x=ox+dx; p.y=oy+dy; wm.updateViewLayout(v,p); return true
+                        }
+                        MotionEvent.ACTION_UP -> { if (!moved) v.performClick(); return true }
+                    }
+                    return false
+                }
+            })
+            wm.addView(ball,p)
+            bubbles.add(ball)
+        }
+    }
+
+    private fun updateBallColor(ball: View, index: Int) {
+        val count = prefs.getInt("ball_count_$index", 0)
+        val colors = intArrayOf(0xff087eae.toInt(), 0xff8e24aa.toInt(), 0xff00897b.toInt())
+        val active = intArrayOf(0xffffb300.toInt(), 0xff00c853.toInt(), 0xff2979ff.toInt())
+        val drawable = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(if (count == 0) colors[index] else active[index])
+            setStroke((2 * resources.displayMetrics.density).toInt(), 0xffffe082.toInt())
+        }
+        ball.background = drawable
+        ball.elevation = 12f
+    }
+
+    private fun showNumberInput(index: Int) {
+        inputView?.let { runCatching { wm.removeView(it) } }
+        val field = EditText(this).apply {
+            hint = "0–36"
+            inputType = 2
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(0xffffffff.toInt())
+            setHintTextColor(0xffcccccc.toInt())
+            setPadding(12, 6, 12, 6)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = 18f
+                setColor(0xff20242b.toInt())
+                setStroke(2, 0xffffd54f.toInt())
+            }
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        val p = params((resources.displayMetrics.density * 116).toInt(), (resources.displayMetrics.density * 58).toInt()).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = bubbles.getOrNull(index)?.let { (it.layoutParams as? WindowManager.LayoutParams)?.x } ?: 40
+            y = 320
+            flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+        field.setOnEditorActionListener { _, _, _ ->
+            val number = field.text.toString().trim().toIntOrNull()
+            if (number in 0..36) {
+                val old = history().toMutableList()
+                old.add(number!!)
+                prefs.edit().putString("history", old.joinToString(","))
+                    .putInt("ball_count_$index", prefs.getInt("ball_count_$index", 0) + 1).apply()
+                bubbles.getOrNull(index)?.let { updateBallColor(it, index) }
+                closeNumberInput()
+            } else {
+                field.error = "0–36"
+            }
+            true
+        }
+        wm.addView(field, p)
+        inputView = field
+        field.requestFocus()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        field.postDelayed({ imm.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }, 180)
+    }
+
+    private fun closeNumberInput() {
+        inputView?.let { view ->
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.hideSoftInputFromWindow(view.windowToken, 0)
+            runCatching { wm.removeView(view) }
+        }
+        inputView = null
     }
 
     // Standard European single-zero wheel order, clockwise.
@@ -169,140 +245,14 @@ class FloatingService : Service() {
         return "$hits/$attempts (" + String.format(java.util.Locale.US, "%.1f", rate) + "%)"
     }
 
-    private fun showPanel() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18,18,18,18)
-            setBackgroundColor(0xff202124.toInt())
-        }
-        val title = TextView(this).apply {
-            text = "ARJ • ANALISIS 3 MODEL"
-            textSize = 16f; setTextColor(0xffffffff.toInt())
-        }
-        val status = TextView(this).apply { setTextColor(0xffffd45c.toInt()); textSize=12f }
-        val slots = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 10, 0, 8) }
-        val balls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 12, 0, 12) }
-        val stats = TextView(this).apply { setTextColor(0xffffffff.toInt()); textSize=12f }
-        val close = Button(this).apply { text = "TUTUP PANEL" }
-        box.addView(title); box.addView(TextView(this).apply {
-            text = "KETIK ANGKA DI BOLA KOSONG • TEKAN BOLA TERISI UNTUK HAPUS"
-            setTextColor(0xffffd45c.toInt()); textSize = 11f
-        }); box.addView(slots); box.addView(status); box.addView(balls); box.addView(stats); box.addView(close)
 
-        fun saveHistory(values: List<Int>) {
-            prefs.edit().putString("history", values.joinToString(",")).apply()
-        }
-
-        fun showNumberPicker(onPicked: (Int) -> Unit) {
-            // Service overlay tidak memiliki Activity window token untuk AlertDialog.
-            // Tampilkan input langsung di panel overlay agar tidak force close.
-            box.findViewWithTag<View>("roulette_number_input")?.let { box.removeView(it) }
-            val row = LinearLayout(this).apply {
-                tag = "roulette_number_input"
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 8, 0, 8)
-            }
-            val typedNumber = EditText(this).apply {
-                hint = "Angka 0–36"
-                inputType = 2
-                textSize = 20f
-                setTextColor(0xffffffff.toInt())
-                setHintTextColor(0xffbbbbbb.toInt())
-                setPadding(12, 8, 12, 8)
-                layoutParams = LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val save = Button(this).apply { text = "SIMPAN" }
-            val cancel = Button(this).apply { text = "BATAL" }
-            row.addView(typedNumber)
-            row.addView(save)
-            row.addView(cancel)
-            box.addView(row, box.indexOfChild(slots) + 1)
-            save.setOnClickListener {
-                val value = typedNumber.text.toString().trim().toIntOrNull()
-                if (value != null && value in 0..36) {
-                    box.removeView(row)
-                    onPicked(value)
-                } else {
-                    status.text = "Masukkan angka 0 sampai 36."
-                }
-            }
-            cancel.setOnClickListener { box.removeView(row) }
-            typedNumber.requestFocus()
-        }
-
-        fun refresh() {
-            val h = history()
-            slots.removeAllViews()
-            status.text = "Tersimpan: ${h.size} hasil • riwayat disembunyikan"
-            repeat(3) {
-                val slot = TextView(this).apply {
-                    text = "+"
-                    textSize = 23f
-                    gravity = Gravity.CENTER
-                    setTextColor(0xffffffff.toInt())
-                    val bg = android.graphics.drawable.GradientDrawable()
-                    bg.shape = android.graphics.drawable.GradientDrawable.OVAL
-                    bg.setColor(0xff34363a.toInt())
-                    bg.setStroke(2, 0xffffd45c.toInt())
-                    background = bg
-                    val size = (resources.displayMetrics.density * 58).toInt()
-                    layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(7, 6, 7, 6) }
-                    setOnClickListener {
-                        showNumberPicker { picked ->
-                            val updated = history().toMutableList()
-                            updated.add(picked)
-                            saveHistory(updated)
-                            refresh()
-                        }
-                    }
-                }
-                slots.addView(slot)
-            }
-
-            balls.removeAllViews()
-            if (h.size >= 10) {
-                combinedCandidates(h, 40).take(3).forEach { number ->
-                    val ball = TextView(this).apply {
-                        text = number.toString(); textSize = 22f; gravity = Gravity.CENTER
-                        setTextColor(0xffffffff.toInt())
-                        val bg = android.graphics.drawable.GradientDrawable()
-                        bg.shape = android.graphics.drawable.GradientDrawable.OVAL
-                        bg.setColor(if (number == 0) 0xff16833b.toInt() else if (listOf(1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36).contains(number)) 0xffc62828.toInt() else 0xff171717.toInt())
-                        bg.setStroke(3, 0xffffd45c.toInt()); background = bg
-                        val size = (resources.displayMetrics.density * 66).toInt()
-                        layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(8, 0, 8, 0) }
-                    }
-                    balls.addView(ball)
-                }
-            } else {
-                balls.addView(TextView(this).apply {
-                    text = "3 kandidat muncul setelah minimal 10 hasil"
-                    setTextColor(0xffffd45c.toInt())
-                })
-            }
-            val combined = if (h.size >= 10) combinedCandidates(h, 40).take(3).joinToString(" • ") else "-"
-            stats.text = "3 KANDIDAT GABUNGAN MODEL: $combined\\n\\n" +
-                "Analisis memakai frekuensi, posisi roda, dan kelompok buntut.\\n" +
-                "Riwayat angka disimpan otomatis dan tidak ditampilkan.\\n" +
-                "Roulette tetap acak; kandidat bukan jaminan hasil berikutnya."
-        }
-        close.setOnClickListener { hidePanel() }
-        refresh()
-        val p = params(320, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            gravity=Gravity.TOP or Gravity.START; x=48; y=180
-            flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-        }
-        wm.addView(box,p); panel=box
-    }
 
     private fun history(): List<Int> = prefs.getString("history","").orEmpty()
         .split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..36 } }
 
-    private fun hidePanel() { panel?.let { wm.removeView(it) }; panel=null }
     override fun onDestroy() {
-        hidePanel()
-        bubble?.let { wm.removeView(it) }; bubble=null
+        closeNumberInput()
+        bubbles.forEach { runCatching { wm.removeView(it) } }; bubbles.clear()
         super.onDestroy()
     }
 }
